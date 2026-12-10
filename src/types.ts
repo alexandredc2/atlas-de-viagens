@@ -160,6 +160,8 @@ export interface Trip {
   expenses?: Expense[];
   /** cotação média paga: quantos reais por 1 unidade de cada moeda */
   rates?: Record<string, number>;
+  /** linhas da aba Gastos com valor ainda chutado/não comprado (chaves das linhas: 'a<id>', 'l<stopId>', 'out'…) */
+  unconfirmed?: string[];
   notes: string;
 }
 

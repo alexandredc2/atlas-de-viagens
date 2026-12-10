@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  CircleCheck,
+  CircleDashed,
   Map as MapIcon,
   MoveRight,
   Paperclip,
@@ -1018,6 +1020,35 @@ function Expenses({
       if (v && v > 0) t.rates[c] = v;
       else delete t.rates[c];
     });
+  // gastos não confirmados (valor chutado, ainda não comprado)
+  const unconfSet = new Set(trip.unconfirmed ?? []);
+  const isUnc = (r: (typeof rows)[number]) => r.amount !== undefined && unconfSet.has(r.key);
+  const toggleUnc = (key: string) =>
+    update((d) => {
+      const t = d.trips.find((x) => x.id === trip.id)!;
+      const set = new Set(t.unconfirmed ?? []);
+      if (set.has(key)) set.delete(key);
+      else set.add(key);
+      t.unconfirmed = [...set];
+    });
+  const uncTotals = new Map<string, number>();
+  for (const r of rows) if (isUnc(r) && r.amount) uncTotals.set(r.currency, (uncTotals.get(r.currency) ?? 0) + r.amount);
+  const uncCount = rows.filter(isUnc).length;
+  const uncBRL = [...uncTotals].reduce((sum, [c, v]) => sum + (toBRL(v, c) ?? 0), 0);
+  /** botão de confirmar/desconfirmar o valor de uma linha */
+  const confButton = (r: (typeof rows)[number]) =>
+    r.amount !== undefined && (
+      <button
+        className={'exp-conf' + (isUnc(r) ? ' unc' : '')}
+        title={isUnc(r) ? 'Valor não confirmado (chute). Toque para marcar como confirmado' : 'Valor confirmado. Toque para marcar como não confirmado'}
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleUnc(r.key);
+        }}
+      >
+        {isUnc(r) ? <CircleDashed size={16} /> : <CircleCheck size={16} />}
+      </button>
+    );
   // grupos recolhidos ("cat:passeios", "city:<stopId>"), lembrados por viagem
   const [collapsed, setCollapsed] = useCollapsedGroups(trip.id);
   // celular: só duas colunas (descrição | valor), senão a descrição some à direita
@@ -1080,6 +1111,7 @@ function Expenses({
             <div key={c} className="exp-total">
               <small className="muted">Gasto em {currencyName(c)}</small>
               <strong className={total ? '' : 'zero'}>{fmtExact(total, c)}</strong>
+              {!!uncTotals.get(c) && <small className="exp-unc-line">inclui {fmtExact(uncTotals.get(c)!, c)} não confirmado</small>}
               {c !== HOME_CURRENCY && (
                 <>
                   <label className="exp-rate" title={`Cotação média que você pagou: quantos reais por 1 ${currencySymbol(c)}`}>
@@ -1097,6 +1129,7 @@ function Expenses({
           <div className="exp-total grand">
             <small>Total em reais</small>
             <strong>{fmtExact(grandTotal, HOME_CURRENCY)}</strong>
+            {uncBRL > 0 && <small className="exp-unc-line">inclui ≈ {fmtExact(uncBRL, HOME_CURRENCY)} não confirmado</small>}
             <small className="muted">
               {missingRate.length
                 ? `Sem cotação: ${missingRate.map(currencySymbol).join(', ')} (não entra na soma)`
@@ -1178,10 +1211,12 @@ function Expenses({
                     </tr>
                   ),
                   catOpen && cityOpen && phone && (
-                    <tr key={r.key} className="exp-row" onClick={() => onOpen(r.open)}>
+                    <tr key={r.key} className={'exp-row' + (isUnc(r) ? ' unc' : '')} onClick={() => onOpen(r.open)}>
                       <td className={r.amount === undefined ? 'exp-desc pending' : 'exp-desc'}>
+                        {confButton(r)}
                         {byCity || stopId ? r.title ?? r.label : r.label}
                         {r.amount === undefined && <span className="badge todo">sem valor</span>}
+                      {isUnc(r) && <span className="badge unc">não confirmado</span>}
                         {r.open.kind === 'expense' && <span className="badge neutral">avulso</span>}
                         {r.notes?.trim() && <Linkified className="exp-notes" text={r.notes.trim()} />}
                       </td>
@@ -1197,7 +1232,7 @@ function Expenses({
                       </td>
                     </tr>
                   ),
-                  catOpen && cityOpen && !phone && <tr key={r.key} className="exp-row" onClick={() => onOpen(r.open)} title="Abrir para editar">
+                  catOpen && cityOpen && !phone && <tr key={r.key} className={'exp-row' + (isUnc(r) ? ' unc' : '')} onClick={() => onOpen(r.open)} title="Abrir para editar">
                     {currencies.map((c) => (
                       <td key={c} className="num">
                         {c !== r.currency || r.amount === undefined ? (
@@ -1213,8 +1248,10 @@ function Expenses({
                       <td className="num exp-conv">{conv !== undefined ? fmtExact(conv, HOME_CURRENCY) : <span className="exp-dash">–</span>}</td>
                     )}
                     <td className={r.amount === undefined ? 'exp-desc pending' : 'exp-desc'}>
+                      {confButton(r)}
                       {byCity || stopId ? r.title ?? r.label : r.label}
                       {r.amount === undefined && <span className="badge todo">sem valor</span>}
+                      {isUnc(r) && <span className="badge unc">não confirmado</span>}
                       {r.open.kind === 'expense' && <span className="badge neutral">avulso</span>}
                       {r.notes?.trim() && <Linkified className="exp-notes" text={r.notes.trim()} />}
                     </td>
@@ -1247,6 +1284,12 @@ function Expenses({
             </tfoot>
           </table>
         </div>
+      )}
+      {rows.length > 0 && (
+        <p className="field-hint exp-hint exp-legend">
+          <CircleCheck size={13} /> confirmado · <CircleDashed size={13} /> não confirmado (chute).{' '}
+          {uncCount > 0 ? plural(uncCount, 'valor ainda não confirmado', 'valores ainda não confirmados') + '. ' : ''}Toque no círculo para trocar.
+        </p>
       )}
       {pending > 0 && (
         <p className="field-hint exp-hint">

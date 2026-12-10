@@ -887,6 +887,18 @@ button.chip:hover { border-color: #3a4c72; }
 .exp-group-sum { margin-left: 10px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .exp-group-brl { margin-left: 8px; color: var(--green); }
 
+/* Gastos: valores não confirmados (chute) */
+.exp-conf { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: -4px 6px -4px -4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--green); vertical-align: middle; opacity: 0.55; }
+.exp-conf:hover { opacity: 1; background: var(--card); }
+.exp-conf.unc { color: var(--orange); opacity: 1; }
+.exp-row.unc .exp-val { color: var(--orange); font-style: italic; }
+.exp-row.unc .exp-val::before { content: '~ '; }
+.badge.unc { background: rgba(245, 165, 36, 0.12); color: var(--orange); border: 1px dashed rgba(245, 165, 36, 0.5); }
+.exp-unc-line { color: var(--orange); font-size: 12px; }
+.exp-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.exp-legend svg:first-child { color: var(--green); }
+.exp-legend svg:nth-of-type(2) { color: var(--orange); }
+
 /* ── Visualizador de anexos (versão de celular) ── */
 .viewer { position: fixed; inset: 0; z-index: 80; background: #05080f; display: flex; flex-direction: column; animation: fade 0.12s ease-out; }
 .viewer-head { display: flex; align-items: center; gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 8px 6px; border-bottom: 1px solid var(--border); background: var(--bg-2); }
@@ -1015,3 +1027,4 @@ button.chip:hover { border-color: #3a4c72; }
   .toast { bottom: calc(76px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); }
 }
 @keyframes sheet { from { transform: translateY(40px); opacity: 0.4; } }
+@media (max-width: 760px) { .exp-conf { width: 32px; height: 32px; margin: -6px 4px -6px -6px; } }
