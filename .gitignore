@@ -1,0 +1,18 @@
+node_modules/
+dist/
+dist-ios/
+release/
+release.rar
+pacote-celular/
+
+# prints e imagens soltas na raiz (podem mostrar dados pessoais)
+/*.png
+/*.jpg
+/*.rar
+/*.zip
+
+# dados locais do app
+dados.json
+dados.json.bak
+.env*
+.claude/settings.local.json
