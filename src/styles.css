@@ -1028,3 +1028,12 @@ button.chip:hover { border-color: #3a4c72; }
 }
 @keyframes sheet { from { transform: translateY(40px); opacity: 0.4; } }
 @media (max-width: 760px) { .exp-conf { width: 32px; height: 32px; margin: -6px 4px -6px -6px; } }
+
+/* ── Trecho destacado no mapa do dia */
+.leaflet-interactive:focus, .leaflet-container path:focus { outline: none; }
+.route-hit { cursor: pointer; }
+.daymap-leg-wrap { cursor: pointer; border-radius: 8px; margin: 2px 0; padding: 4px 0; transition: background 0.15s, opacity 0.15s; }
+.daymap-leg-wrap:hover { background: rgba(90, 169, 255, 0.06); }
+.daymap-leg-wrap.sel { background: rgba(90, 169, 255, 0.14); }
+.daymap-leg-wrap.sel .daymap-leg { color: var(--blue); font-weight: 600; }
+.daymap-leg-wrap.dim { opacity: 0.55; }

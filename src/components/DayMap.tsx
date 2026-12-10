@@ -440,7 +440,10 @@ export function DayMap({
     }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
     poiLayer.current = L.layerGroup().addTo(m);
-    m.on('click', (ev: L.LeafletMouseEvent) => pickOnMap.current(ev.latlng.lat, ev.latlng.lng));
+    m.on('click', (ev: L.LeafletMouseEvent) => {
+      setSelLeg(null);
+      pickOnMap.current(ev.latlng.lat, ev.latlng.lng);
+    });
     map.current = m;
     const c = cities[0];
     m.setView(c ? [c.lat, c.lon] : [0, 0], c ? 13 : 2);
@@ -453,40 +456,59 @@ export function DayMap({
   }, []);
 
   const routeKey = route.map((e) => `${e.key}:${e.place.lat},${e.place.lon}`).join('|');
+  // trecho destacado (clique numa rota do mapa ou no trecho da lista); clique fora limpa
+  const [selLeg, setSelLeg] = useState<number | null>(null);
+  const legLayers = useRef(new Map<number, { line: L.Polyline; base: L.PathOptions }[]>());
+  const legPoints = useRef(new Map<number, L.LatLngExpression[][]>());
+  useEffect(() => setSelLeg(null), [routeKey, mode]);
   useEffect(() => {
     const m = map.current;
     const g = layer.current;
     if (!m || !g) return;
     g.clearLayers();
     markers.current.clear();
-    const straight = (pts: [number, number][]) =>
-      L.polyline(pts, { color: '#5aa9ff', weight: 3, opacity: 0.85, dashArray: '6 8' }).addTo(g);
-    if (mode === 'reta') {
-      if (route.length > 1) straight(route.map((e) => [e.place.lat, e.place.lon] as [number, number]));
-    } else
-      for (let i = 0; i < route.length - 1; i++) {
-        const a: [number, number] = [route[i].place.lat, route[i].place.lon];
-        const b: [number, number] = [route[i + 1].place.lat, route[i + 1].place.lon];
-        const r = legRoute(i);
-        if (r?.kind === 'pe') {
-          L.polyline(r.r.coords, { color: '#5aa9ff', weight: 4, opacity: 0.9 }).addTo(g);
-        } else if (r?.kind === 'transporte') {
-          for (const l of r.r.legs) {
-            if (l.coords.length < 2) continue;
-            if (l.mode === 'WALK') L.polyline(l.coords, { color: '#9fb4d6', weight: 3, opacity: 0.9, dashArray: '2 6' }).addTo(g);
-            else {
-              const c = l.color ?? DEFAULT_LINE_COLOR;
-              L.polyline(l.coords, { color: '#0a1020', weight: 8, opacity: 0.6 }).addTo(g);
-              L.polyline(l.coords, { color: c, weight: 5, opacity: 0.95 })
-                .bindTooltip(`${TRANSIT_MODE_LABEL[l.mode] ?? 'Transporte'} ${l.line}`.trim(), { sticky: true })
-                .addTo(g);
-            }
+    legLayers.current.clear();
+    legPoints.current.clear();
+    const selectFromMap = (ev: L.LeafletMouseEvent, i: number) => {
+      L.DomEvent.stopPropagation(ev);
+      setSelLeg((cur) => (cur === i ? null : i));
+    };
+    const draw = (i: number, pts: L.LatLngExpression[], opts: L.PathOptions, tooltip?: string) => {
+      const line = L.polyline(pts, { ...opts, className: 'route-hit' }).on('click', (ev) => selectFromMap(ev, i)).addTo(g);
+      if (tooltip) line.bindTooltip(tooltip, { sticky: true });
+      const list = legLayers.current.get(i) ?? [];
+      list.push({ line, base: opts });
+      legLayers.current.set(i, list);
+      legPoints.current.set(i, [...(legPoints.current.get(i) ?? []), pts]);
+    };
+    for (let i = 0; i < route.length - 1; i++) {
+      const a: [number, number] = [route[i].place.lat, route[i].place.lon];
+      const b: [number, number] = [route[i + 1].place.lat, route[i + 1].place.lon];
+      const r = mode === 'reta' ? undefined : legRoute(i);
+      if (mode === 'reta') draw(i, [a, b], { color: '#5aa9ff', weight: 3, opacity: 0.85, dashArray: '6 8' });
+      else if (r?.kind === 'pe') {
+        draw(i, r.r.coords, { color: '#5aa9ff', weight: 4, opacity: 0.9 });
+      } else if (r?.kind === 'transporte') {
+        for (const l of r.r.legs) {
+          if (l.coords.length < 2) continue;
+          if (l.mode === 'WALK') draw(i, l.coords, { color: '#9fb4d6', weight: 3, opacity: 0.9, dashArray: '2 6' });
+          else {
+            draw(i, l.coords, { color: '#0a1020', weight: 8, opacity: 0.6 });
+            draw(i, l.coords, { color: l.color ?? DEFAULT_LINE_COLOR, weight: 5, opacity: 0.95 }, `${TRANSIT_MODE_LABEL[l.mode] ?? 'Transporte'} ${l.line}`.trim());
           }
-        } else if (r?.kind !== 'curto') {
-          // calculando ou sem rota: linha reta clarinha
-          L.polyline([a, b], { color: '#5aa9ff', weight: 2, opacity: 0.45, dashArray: '4 8' }).addTo(g);
         }
+      } else if (r?.kind !== 'curto') {
+        // calculando ou sem rota: linha reta clarinha
+        draw(i, [a, b], { color: '#5aa9ff', weight: 2, opacity: 0.45, dashArray: '4 8' });
       }
+      // faixa invisível e larga por baixo do trecho, para o clique (e o dedo) acertar fácil
+      const pts = legPoints.current.get(i);
+      if (pts)
+        L.polyline(pts, { color: '#000', weight: 18, opacity: 0, className: 'route-hit' })
+          .on('click', (ev) => selectFromMap(ev, i))
+          .addTo(g)
+          .bringToBack();
+    }
     const fit = !fitted.current.has(routeKey);
     fitted.current.add(routeKey);
     for (const e of route) {
@@ -511,6 +533,30 @@ export function DayMap({
       m.fitBounds(L.latLngBounds(route.map((e) => [e.place.lat, e.place.lon] as [number, number])), { padding: [40, 40], maxZoom: 16 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey, mode, legKeys.map((k) => (legRoutes[k] ? '1' : '0')).join('')]);
+
+  // aplica o destaque: trecho escolhido mais grosso e na frente, os outros apagados
+  useEffect(() => {
+    for (const [i, list] of legLayers.current) {
+      for (const { line, base } of list) {
+        const on = selLeg === i;
+        line.setStyle(
+          selLeg === null
+            ? base
+            : on
+              ? { ...base, weight: (base.weight ?? 3) + 3, opacity: Math.max(base.opacity ?? 1, 0.95) }
+              : { ...base, opacity: (base.opacity ?? 1) * 0.25 },
+        );
+      }
+    }
+    if (selLeg !== null) for (const { line } of legLayers.current.get(selLeg) ?? []) line.bringToFront();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selLeg, routeKey, mode, legKeys.map((k) => (legRoutes[k] ? '1' : '0')).join('')]);
+  const pickLeg = (i: number) => {
+    const next = selLeg === i ? null : i;
+    setSelLeg(next);
+    const pts = next === null ? undefined : legPoints.current.get(next);
+    if (pts && map.current) map.current.flyToBounds(L.latLngBounds(pts.flat() as L.LatLngExpression[]), { padding: [50, 50], maxZoom: 16, duration: 0.6 });
+  };
 
   // marcadores das atrações (estrelinhas)
   useEffect(() => {
@@ -583,7 +629,15 @@ export function DayMap({
             const leg = prevRoute > 0 ? legs[prevRoute - 1] : undefined;
             return (
               <div key={e.key}>
-                {leg !== undefined && <LegInfo straight={leg} mode={mode} r={legRoute(prevRoute - 1)} />}
+                {leg !== undefined && (
+                  <div
+                    className={'daymap-leg-wrap' + (selLeg === prevRoute - 1 ? ' sel' : selLeg !== null ? ' dim' : '')}
+                    onClick={() => pickLeg(prevRoute - 1)}
+                    title="Destacar este trecho no mapa"
+                  >
+                    <LegInfo straight={leg} mode={mode} r={legRoute(prevRoute - 1)} />
+                  </div>
+                )}
                 <div className={'daymap-item ' + cls(e.kind) + (e.place ? ' located' : '')} onClick={() => focus(e)}>
                   <span className={'daymap-num ' + cls(e.kind)}>
                     {e.kind === 'hotel' ? <BedDouble size={14} /> : e.place ? numberOf.get(e.key) : cls(e.kind) === 'move' ? '↝' : '–'}
